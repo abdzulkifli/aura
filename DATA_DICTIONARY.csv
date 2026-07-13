@@ -1,0 +1,27 @@
+Domain,Entity,Field or metric,Example definition,Classification,Recommended owner,Refresh
+Portfolio,Loan account,Outstanding balance,Principal balance at reporting timestamp,Confidential,Credit Risk,Hourly
+Portfolio,Loan account,Days past due,Calendar days since oldest unpaid due amount,Confidential,Credit Risk,Daily
+Portfolio,Metric,90+ delinquency rate,Accounts 90+ DPD divided by active accounts,Internal,Credit Risk,Daily
+Portfolio,Metric,Portfolio at risk 30+,Outstanding exposure for accounts 30+ DPD divided by total exposure,Internal,Credit Risk,Daily
+Borrower,Identity,Borrower reference,Non-identifying institutional record reference,Confidential,Customer Data,On change
+Borrower,Identity,Personal identifier,Government-issued identifier,Highly restricted,Customer Data,On change
+Borrower,Profile,State,State or federal territory,Confidential,Customer Data,On change
+Borrower,Profile,Employment sector,Approved consolidated employer grouping,Confidential,Customer Data,Monthly
+Borrower,Financial,Debt service ratio,Approved commitments divided by assessed income,Highly restricted,Credit Risk,On assessment
+Demographics,Aggregate,Age distribution,Percentage by approved age band,Internal,Data Office,Monthly
+Demographics,Aggregate,Employment distribution,Percentage by approved employment grouping,Internal,Data Office,Monthly
+Applications,Application,Decision status,Received complete referred approved declined or withdrawn,Confidential,Credit Operations,Near real time
+Applications,Metric,Turnaround time,Elapsed business time from complete application to decision,Internal,Credit Operations,Daily
+Collections,Case,Contact outcome,Approved outcome code for latest contact attempt,Highly restricted,Collections,Near real time
+Collections,Case,Assistance status,Current customer-assistance stage,Highly restricted,Customer Operations,Near real time
+Customer,Complaint,Complaint theme,Approved root-cause category,Confidential,Customer Operations,Daily
+Technology,Service,Availability,Percentage of monitored service time available,Internal,ICT Operations,Near real time
+Technology,Incident,Severity,Approved operational incident severity,Confidential,ICT Operations,Near real time
+Compliance,Export,Export purpose,Approved reason for sensitive-data extraction,Highly restricted,Compliance,On event
+Compliance,Access,Entitlement review status,Certification result for assigned access,Confidential,Cybersecurity,Daily
+Data quality,Source,Reconciliation status,Result of source-to-target control,Internal,Data Office,Per load
+Audit,Event,User action,Immutable record of view change decision or export,Highly restricted,Internal Audit,On event
+Approvals,Request,Maker and checker,Request creator and independent decision maker,Highly restricted,Control Owner,On event
+Insights,Model,Model version,Registered identifier for the model or rule version,Confidential,Model Owner,On change
+Insights,Decision,Human disposition,Accepted overridden or no action with rationale,Highly restricted,Model Owner,On event
+Reports,Report,Certification status,Draft reviewed approved or published,Confidential,Reporting Office,On change

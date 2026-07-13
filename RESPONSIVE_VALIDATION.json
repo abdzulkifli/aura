@@ -1,0 +1,16 @@
+{
+  "prototype": "AURA LPPSA enterprise dashboard",
+  "validated_viewports": [
+    {"name": "desktop", "width": 1440, "height": 1000, "horizontal_overflow": false},
+    {"name": "mobile", "width": 390, "height": 844, "horizontal_overflow": false}
+  ],
+  "interactions": {
+    "command_palette": "passed",
+    "keyboard_navigation": "passed",
+    "mobile_sidebar_overlay": "passed",
+    "mobile_risk_shortcut": "passed",
+    "responsive_table_cards": "passed",
+    "theme_persistence_fallback": "passed"
+  },
+  "runtime_errors": []
+}
