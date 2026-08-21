@@ -9,8 +9,6 @@ on:
 
 jobs:
   opencode:
-    # Only run when /oc or /opencode is used
-    # and only by trusted repository users
     if: |
       (
         contains(github.event.comment.body, '/oc') ||
@@ -32,9 +30,9 @@ jobs:
 
     steps:
 
-      # -------------------------------------------------------
+      # =====================================================
       # 1. Checkout repository
-      # -------------------------------------------------------
+      # =====================================================
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
@@ -42,33 +40,74 @@ jobs:
           persist-credentials: false
 
 
-      # -------------------------------------------------------
-      # 2. Configure NVIDIA as a custom OpenCode provider
-      #
-      # We do this to bypass the OpenCode NVIDIA model
-      # catalogue/model-name problem.
-      # -------------------------------------------------------
-      - name: Configure NVIDIA Nemotron
+      # =====================================================
+      # 2. Test OpenRouter API key first
+      # =====================================================
+      - name: Test OpenRouter API
         shell: bash
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
+        run: |
+          echo "Testing OpenRouter API..."
+
+          HTTP_CODE=$(curl -s \
+            -o /tmp/openrouter_response.json \
+            -w "%{http_code}" \
+            https://openrouter.ai/api/v1/chat/completions \
+            -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "model": "nvidia/nemotron-3.5-lightning:free",
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Reply only with OK"
+                }
+              ],
+              "max_tokens": 20
+            }')
+
+          echo "OpenRouter HTTP status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "OpenRouter API test failed."
+            cat /tmp/openrouter_response.json
+            exit 1
+          fi
+
+          echo "OpenRouter authentication successful."
+          cat /tmp/openrouter_response.json | jq -r '.choices[0].message.content'
+
+
+      # =====================================================
+      # 3. Configure OpenCode to use OpenRouter
+      # =====================================================
+      - name: Configure OpenRouter Nemotron
+        shell: bash
+
         run: |
           cat > opencode.json <<'EOF'
           {
             "$schema": "https://opencode.ai/config.json",
 
             "provider": {
-              "nvidia-direct": {
+              "openrouter-direct": {
+
                 "npm": "@ai-sdk/openai-compatible",
 
-                "name": "NVIDIA Direct",
+                "name": "OpenRouter",
 
                 "options": {
-                  "baseURL": "https://integrate.api.nvidia.com/v1",
-                  "apiKey": "{env:NVIDIA_API_KEY}"
+                  "baseURL": "https://openrouter.ai/api/v1",
+                  "apiKey": "{env:OPENROUTER_API_KEY}"
                 },
 
                 "models": {
-                  "nvidia/nemotron-3.5-lightning-30b-a3b": {
-                    "name": "NVIDIA Nemotron 3.5 Lightning",
+
+                  "nvidia/nemotron-3.5-lightning:free": {
+
+                    "name": "Nemotron 3.5 Lightning Free",
 
                     "limit": {
                       "context": 1000000,
@@ -81,21 +120,19 @@ jobs:
           }
           EOF
 
-          echo "OpenCode NVIDIA configuration created."
-          echo "Using NVIDIA Nemotron 3.5 Lightning."
+          echo "OpenRouter configuration created."
 
 
-      # -------------------------------------------------------
-      # 3. Run OpenCode coding agent
-      # -------------------------------------------------------
+      # =====================================================
+      # 4. Run OpenCode Agent
+      # =====================================================
       - name: Run Nemotron Coding Agent
         uses: anomalyco/opencode/github@latest
 
         env:
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 
         with:
-          model: nvidia-direct/nvidia/nemotron-3.5-lightning-30b-a3b
+          model: openrouter-direct/nvidia/nemotron-3.5-lightning:free
 
-          # Keep OpenCode sessions private
           share: false
