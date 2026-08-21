@@ -11,8 +11,8 @@ jobs:
   opencode:
     if: |
       (
-        contains(github.event.comment.body, '/oc') ||
-        contains(github.event.comment.body, '/opencode')
+        startsWith(github.event.comment.body, '/oc') ||
+        startsWith(github.event.comment.body, '/opencode')
       ) &&
       (
         github.event.comment.author_association == 'OWNER' ||
@@ -23,15 +23,15 @@ jobs:
     runs-on: ubuntu-latest
 
     permissions:
-      id-token: write
       contents: write
       pull-requests: write
       issues: write
+      id-token: write
 
     steps:
 
       # =====================================================
-      # 1. Acknowledge command
+      # 1. Confirm that /oc was received
       # =====================================================
       - name: Acknowledge request
         uses: actions/github-script@v7
@@ -46,7 +46,7 @@ jobs:
 
 
       # =====================================================
-      # 2. Checkout full repository
+      # 2. Checkout repository
       # =====================================================
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -56,7 +56,7 @@ jobs:
 
 
       # =====================================================
-      # 3. Check Alibaba API secret exists
+      # 3. Verify Alibaba API key exists
       # =====================================================
       - name: Check Alibaba API key
         id: secret_check
@@ -70,12 +70,12 @@ jobs:
             echo "DASHSCOPE_API_KEY is missing."
           else
             echo "missing=false" >> "$GITHUB_OUTPUT"
-            echo "DASHSCOPE_API_KEY is configured."
+            echo "DASHSCOPE_API_KEY exists."
           fi
 
 
       # =====================================================
-      # 4. Report missing API key
+      # 4. Report if key is missing
       # =====================================================
       - name: Report missing Alibaba API key
         if: steps.secret_check.outputs.missing == 'true'
@@ -90,18 +90,128 @@ jobs:
             })
 
 
-      # =====================================================
-      # 5. Stop if secret missing
-      # =====================================================
       - name: Stop if API key missing
         if: steps.secret_check.outputs.missing == 'true'
         run: exit 1
 
 
       # =====================================================
-      # 6. Configure Alibaba Model Studio
+      # 5. Create a secure temporary API-key file
+      #
+      # This avoids putting the API key inside opencode.json.
+      # It also removes accidental CR/LF from copied keys.
       # =====================================================
-      - name: Configure Alibaba Qwen
+      - name: Prepare Alibaba API credential
+        shell: bash
+        env:
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+
+        run: |
+          mkdir -p "$HOME/.secrets"
+
+          printf '%s' "$DASHSCOPE_API_KEY" \
+            | tr -d '\r\n' \
+            > "$HOME/.secrets/dashscope_api_key"
+
+          chmod 600 "$HOME/.secrets/dashscope_api_key"
+
+          if [ ! -s "$HOME/.secrets/dashscope_api_key" ]; then
+            echo "API key file is empty."
+            exit 1
+          fi
+
+          echo "Alibaba credential prepared securely."
+
+
+      # =====================================================
+      # 6. Test Alibaba API directly
+      # =====================================================
+      - name: Test Alibaba Qwen API
+        id: qwen_test
+        continue-on-error: true
+        shell: bash
+
+        run: |
+          API_KEY=$(cat "$HOME/.secrets/dashscope_api_key")
+
+          HTTP_CODE=$(curl -sS \
+            -o /tmp/qwen_test.json \
+            -w "%{http_code}" \
+            https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions \
+            -H "Authorization: Bearer $API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "model": "qwen3.8-max",
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Reply only with QWEN_OK"
+                }
+              ],
+              "max_tokens": 20
+            }')
+
+          echo "Alibaba HTTP status: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "Alibaba API test failed."
+
+            # API error response should not contain the secret
+            cat /tmp/qwen_test.json
+
+            exit 1
+          fi
+
+          echo "Alibaba Qwen API connected successfully."
+
+          jq -r '.choices[0].message.content' \
+            /tmp/qwen_test.json
+
+
+      # =====================================================
+      # 7. Report Alibaba API failure in GitHub
+      # =====================================================
+      - name: Report Alibaba API failure
+        if: steps.qwen_test.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '❌ **Alibaba Qwen API connection failed.** Open the GitHub Actions run and check the `Test Alibaba Qwen API` step.'
+            })
+
+
+      - name: Stop if Alibaba API failed
+        if: steps.qwen_test.outcome == 'failure'
+        run: exit 1
+
+
+      # =====================================================
+      # 8. Report successful Alibaba connection
+      # =====================================================
+      - name: Report Alibaba connection success
+        if: steps.qwen_test.outcome == 'success'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '✅ **Alibaba Qwen API connected successfully.** Starting OpenCode repository analysis...'
+            })
+
+
+      # =====================================================
+      # 9. Configure OpenCode
+      #
+      # IMPORTANT:
+      # We use {file:...}, NOT {env:...}
+      # =====================================================
+      - name: Configure Alibaba Qwen for OpenCode
         shell: bash
 
         run: |
@@ -110,7 +220,6 @@ jobs:
             "$schema": "https://opencode.ai/config.json",
 
             "provider": {
-
               "alibaba-direct": {
 
                 "npm": "@ai-sdk/openai-compatible",
@@ -118,22 +227,17 @@ jobs:
                 "name": "Alibaba Model Studio",
 
                 "options": {
-
                   "baseURL": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-
-                  "apiKey": "{env:DASHSCOPE_API_KEY}"
+                  "apiKey": "{file:~/.secrets/dashscope_api_key}"
                 },
 
                 "models": {
-
                   "qwen3.8-max": {
 
                     "name": "Qwen3.8-Max",
 
                     "limit": {
-
                       "context": 1000000,
-
                       "output": 131072
                     }
                   }
@@ -143,20 +247,30 @@ jobs:
           }
           EOF
 
-          echo "Alibaba Model Studio configuration created."
-          echo "Model: qwen3.8-max"
+          echo "Validating opencode.json..."
+
+          jq empty opencode.json
+
+          echo "OpenCode JSON is valid."
 
 
       # =====================================================
-      # 7. Run OpenCode with Alibaba Qwen
+      # 10. Run OpenCode
       # =====================================================
       - name: Run Alibaba Qwen Coding Agent
         uses: anomalyco/opencode/github@latest
 
-        env:
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
-
         with:
           model: alibaba-direct/qwen3.8-max
-
           share: false
+
+
+      # =====================================================
+      # 11. Cleanup credential file
+      # =====================================================
+      - name: Cleanup temporary credential
+        if: always()
+        shell: bash
+
+        run: |
+          rm -f "$HOME/.secrets/dashscope_api_key"
