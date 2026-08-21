@@ -9,6 +9,8 @@ on:
 
 jobs:
   opencode:
+    # Only run when /oc or /opencode is used
+    # and only by trusted repository users
     if: |
       (
         contains(github.event.comment.body, '/oc') ||
@@ -29,12 +31,63 @@ jobs:
       issues: write
 
     steps:
+
+      # -------------------------------------------------------
+      # 1. Checkout repository
+      # -------------------------------------------------------
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
+
+      # -------------------------------------------------------
+      # 2. Configure NVIDIA as a custom OpenCode provider
+      #
+      # We do this to bypass the OpenCode NVIDIA model
+      # catalogue/model-name problem.
+      # -------------------------------------------------------
+      - name: Configure NVIDIA Nemotron
+        shell: bash
+        run: |
+          cat > opencode.json <<'EOF'
+          {
+            "$schema": "https://opencode.ai/config.json",
+
+            "provider": {
+              "nvidia-direct": {
+                "npm": "@ai-sdk/openai-compatible",
+
+                "name": "NVIDIA Direct",
+
+                "options": {
+                  "baseURL": "https://integrate.api.nvidia.com/v1",
+                  "apiKey": "{env:NVIDIA_API_KEY}"
+                },
+
+                "models": {
+                  "nvidia/nemotron-3.5-lightning-30b-a3b": {
+                    "name": "NVIDIA Nemotron 3.5 Lightning",
+
+                    "limit": {
+                      "context": 1000000,
+                      "output": 16384
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
+
+          echo "OpenCode NVIDIA configuration created."
+          echo "Using NVIDIA Nemotron 3.5 Lightning."
+
+
+      # -------------------------------------------------------
+      # 3. Run OpenCode coding agent
+      # -------------------------------------------------------
       - name: Run Nemotron Coding Agent
         uses: anomalyco/opencode/github@latest
 
@@ -42,4 +95,7 @@ jobs:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 
         with:
-          model: nvidia/nvidia/nemotron-3.5-lightning-30b-a3b
+          model: nvidia-direct/nvidia/nemotron-3.5-lightning-30b-a3b
+
+          # Keep OpenCode sessions private
+          share: false
